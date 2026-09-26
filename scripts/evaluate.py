@@ -42,7 +42,7 @@ def main():
                   'eval_jsonl': args.test, 'output_dir': args.output,
                   'max_length': 512 if args.task == 'sudoku' else 4096,
                   'eval_batch_size': 16 if args.task == 'sudoku' else 4}
-        command = [sys.executable, '-m', 'table2_baselines.direct_lora', 'eval', *cli_arguments(values)]
+        command = [sys.executable, '-m', 'baselines.direct_lora', 'eval', *cli_arguments(values)]
     if args.dry_run:
         print(json.dumps({'command': command}, indent=2))
         return

@@ -10,7 +10,7 @@ import torch
 
 
 class OnlineSudokuTeacher:
-    """Thin wrapper around the HRM/TRM Sudoku teacher for on-the-fly logits.
+    """Local TRM Sudoku teacher for on-the-fly logits.
 
     The teacher in this project only consumes the initial puzzle P and rolls its
     own internal carry for 16 steps. It does *not* take an external student
@@ -46,90 +46,45 @@ class OnlineSudokuTeacher:
 
     @staticmethod
     def _load_teacher(checkpoint: str, device: str, checkpoint_step: Optional[int] = None):
-        """Load teacher model (HRM or TRM) from checkpoint directory.
-
-        Supports:
-        - HRM models: via eval_hrm_hf_official.load_hrm_from_hf
-        - TRM models: direct loading from all_config.yaml + step_*.pt files
-        """
-        if not os.path.exists(checkpoint):
-            # Try loading from HuggingFace
-            try:
-                from eval_hrm_hf_official import load_hrm_from_hf
-            except Exception as e:
-                raise ImportError(
-                    "Could not import `load_hrm_from_hf` from eval_hrm_hf_official. "
-                    "Please ensure that module is on PYTHONPATH in your training environment."
-                ) from e
-            act = load_hrm_from_hf(repo_id=checkpoint, task="sudoku", device=device)
-            return act.model
-
-        # Check if this is a TRM checkpoint (has all_config.yaml with mlp_t=True or name contains "trm")
-        config_file = os.path.join(checkpoint, "all_config.yaml")
-        is_trm = False
-        if os.path.exists(config_file):
-            try:
-                with open(config_file, "r", encoding="utf-8") as f:
-                    config = yaml.safe_load(f)
-                arch = config.get("arch", {})
-                # Check if it's a TRM model
-                if arch.get("mlp_t", False) or "trm" in arch.get("name", "").lower():
-                    is_trm = True
-            except Exception as e:
-                print(f"Warning: Could not read {config_file}: {e}", file=sys.stderr)
-
-        if is_trm:
-            # Load TRM model
-            return OnlineSudokuTeacher._load_trm_teacher(checkpoint, device, checkpoint_step=checkpoint_step)
-        else:
-            # Load HRM model via eval_hrm_hf_official
-            try:
-                from eval_hrm_hf_official import load_hrm_from_hf
-            except Exception as e:
-                raise ImportError(
-                    "Could not import `load_hrm_from_hf` from eval_hrm_hf_official. "
-                    "This is the same loader used by src/hrm_teacher/hrm_infer_sudoku_jsonl.py. "
-                    "Please ensure that module is on PYTHONPATH in your training environment."
-                ) from e
-            act = load_hrm_from_hf(repo_id="local", task="sudoku", device=device, local_model_dir=checkpoint)
-            return act.model
+        """Load the supported local TRM checkpoint format; no remote model lookup."""
+        return OnlineSudokuTeacher._load_trm_teacher(
+            checkpoint, device, checkpoint_step=checkpoint_step
+        )
 
     @staticmethod
     def _load_trm_teacher(checkpoint: str, device: str, checkpoint_step: Optional[int] = None):
-        """Load TRM (TinyRecursiveReasoningModel) from checkpoint directory."""
-        # Add checkpoint directory to path for trm.py import
-        sys.path.insert(0, checkpoint)
-
-        # Add TinyRecursiveModels root to path for models.* imports
-        # Checkpoint path format: .../TinyRecursiveModels/checkpoints/.../pretrain_mlp_t_sudoku
-        # We need to add .../TinyRecursiveModels/ to sys.path
-        checkpoint_abs = os.path.abspath(checkpoint)
-        if "TinyRecursiveModels" in checkpoint_abs:
-            # Find the TinyRecursiveModels root directory
-            parts = checkpoint_abs.split(os.sep)
-            if "TinyRecursiveModels" in parts:
-                idx = parts.index("TinyRecursiveModels")
-                repo_root = os.sep.join(parts[:idx+1])
-                if repo_root not in sys.path:
-                    sys.path.insert(0, repo_root)
-
-        try:
-            import trm
-        except ImportError:
-            # Try importing from models.recursive_reasoning
-            try:
-                from models.recursive_reasoning import trm
-            except ImportError:
-                raise ImportError(
-                    f"Could not import TRM model. Please ensure trm.py is available in {checkpoint} "
-                    "or models.recursive_reasoning is on PYTHONPATH."
-                )
-
-        # Load config
+        """Load bundled TRM code with local all_config.yaml and step_<number> weights."""
+        if not os.path.isdir(checkpoint):
+            raise FileNotFoundError(
+                f"Sudoku teacher requires a local TRM checkpoint directory: {checkpoint}"
+            )
         config_file = os.path.join(checkpoint, "all_config.yaml")
-        with open(config_file, "r", encoding="utf-8") as f:
-            cfg = yaml.safe_load(f)
+        if not os.path.isfile(config_file):
+            raise FileNotFoundError(f"Missing TRM teacher configuration: {config_file}")
+        try:
+            with open(config_file, "r", encoding="utf-8") as f:
+                cfg = yaml.safe_load(f)
+        except yaml.YAMLError as exc:
+            raise ValueError(f"Invalid TRM teacher YAML configuration: {config_file}") from exc
+        if not isinstance(cfg, dict) or not isinstance(cfg.get("arch"), dict):
+            raise ValueError(f"TRM teacher configuration must contain an arch mapping: {config_file}")
         arch = cfg["arch"]
+        if not (arch.get("mlp_t", False) or "trm" in str(arch.get("name", "")).lower()):
+            raise ValueError(
+                "Unsupported Sudoku teacher architecture; this package supports local TRM "
+                "checkpoints identified by arch.mlp_t=true or a TRM architecture name."
+            )
+        required_fields = (
+            "H_cycles", "L_cycles", "H_layers", "L_layers", "hidden_size", "expansion",
+            "num_heads", "pos_encodings", "halt_max_steps", "halt_exploration_prob",
+        )
+        missing_fields = [key for key in required_fields if key not in arch]
+        if missing_fields:
+            raise ValueError(
+                "TRM teacher configuration is missing architecture fields: " + ", ".join(missing_fields)
+            )
+
+        from models.recursive_reasoning import trm
 
         # Build model config
         model_config = {
@@ -219,7 +174,7 @@ class OnlineSudokuTeacher:
         k = max(int(student_k_steps), 1)
         T = max(int(self.teacher_steps), 1)
         if self.align_mode == "stride2":
-            # Exact mapping requested by the user when student K=8:
+            # Stride-two alignment when student K=8:
             # student 1..8 <-> teacher 2,4,6,...,16.
             # For k < 8, we take the first k aligned steps.
             idx = [min(2 * (i + 1) - 1, T - 1) for i in range(k)]
@@ -250,8 +205,7 @@ class OnlineSudokuTeacher:
         puzzle_ids = torch.zeros((inputs.shape[0],), device=self.device, dtype=torch.int32)
         batch = {"inputs": inputs, "puzzle_identifiers": puzzle_ids}
 
-        # IMPORTANT: the HRM teacher allocates carries internally with torch.empty(...),
-        # so we follow the exact pattern already used in hrm_infer_sudoku_jsonl.py.
+        # The TRM teacher allocates carry tensors on the active device.
         try:
             with torch.device(self.device):
                 carry = self.model.initial_carry(batch)

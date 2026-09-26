@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fail closed when an evaluation did not cover the frozen protocol."""
+"""Verify recurrent evaluation coverage, settings, and supplied asset fingerprints."""
 from __future__ import annotations
 
 import argparse
@@ -28,7 +28,7 @@ def checkpoint_fingerprint(checkpoint_dir: Path, checkpoint_kind: str = "auto") 
     """Hash exactly the checkpoint payload class used by the evaluators.
 
     Optimizer-only ``trainer_state.pt`` is intentionally excluded. The selected
-    QTRM adapter, evaluator config/tokenizer files, and every LoRA adapter file
+    Recurrent adapter, evaluator config/tokenizer files, and every LoRA adapter file
     are content-hashed and folded into a path-independent aggregate.
     """
     root = checkpoint_dir.resolve()

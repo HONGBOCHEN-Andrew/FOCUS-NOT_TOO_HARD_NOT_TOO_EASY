@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
-"""Build and verify the Sudoku locked-test tail after the analysis prefix.
+"""Build and verify the eligible Sudoku test pool after the development prefix.
 
-The checked-in ``analysis1000`` file is a projection of rows 0--999 of the
-official 422,786-row test set (its IDs and metadata are intentionally
-different).  A formal evaluation must therefore use only rows 1,000--422,785.
-This tool establishes that relationship and either atomically creates, or
-independently verifies, the 421,786-row tail.
+Supply the official 422,786-row corpus and a separate 1,000-row development
+file; neither is bundled. The development file must match rows 0--999 by
+puzzle and solution, even if its IDs and metadata differ. This tool creates
+or verifies the remaining 421,786 rows.
+
+The output is a candidate pool, not the paper's final 1,000-problem test set.
+Use the original frozen test file or its exact selection manifest for paper
+results. This tool does not reconstruct that selection.
 """
 
 from __future__ import annotations

@@ -19,7 +19,7 @@ sys.path.insert(0,str(ROOT/'common'))
 from tools.validate_eval_summary import checkpoint_fingerprint, file_sha256
 
 def load_complete_recurrent_weights(model, checkpoint):
-    from mvp36.train_qtrm_maze_cfc_v5 import _load_checkpoint_weights
+    from maze.evaluation import _load_checkpoint_weights
     loaded=_load_checkpoint_weights(model,str(checkpoint))
     missing=[key for key in loaded['missing'] if not key.startswith('qwen.')]
     unexpected=[key for key in loaded['unexpected'] if not key.startswith('qwen.')]
@@ -51,11 +51,11 @@ def main():
     p.add_argument('--canonical_distance_max',type=float,default=256.0)
     p.add_argument('--canonical_decode_max_steps',type=int,default=256)
     a=p.parse_args()
-    from mvp36.maze_data import MazeCollator, MazeJSONLDataset
-    from mvp36.maze_utils import evaluate_predicted_path
-    from mvp36.qtrm_maze_model_cfc_v5 import MazeQTRMCFCV5Config, QwenConditionedMazeTRMCFCV5
-    from mvp36.train_qtrm_maze import maybe_build_qwen
-    from mvp36.train_qtrm_maze_cfc_v5 import _decode
+    from maze.data import MazeCollator, MazeDataset
+    from maze.utils import evaluate_predicted_path
+    from maze.model import MazeConfig, MazeSolver
+    from maze.training_helpers import maybe_build_qwen
+    from maze.evaluation import _decode
     device=torch.device('cuda' if torch.cuda.is_available() else 'cpu')
     ckpt=Path(a.checkpoint_dir)
     ckpt_resolved=ckpt.resolve()
@@ -70,8 +70,8 @@ def main():
         cfg_path=next((x for x in candidates if x.is_file()),None)
         if cfg_path is None: raise FileNotFoundError(f'No Maze config under {ckpt}')
     cfg_dict=json.loads(Path(cfg_path).read_text())
-    allowed=set(MazeQTRMCFCV5Config.__dataclass_fields__)
-    cfg=MazeQTRMCFCV5Config(**{k:v for k,v in cfg_dict.items() if k in allowed})
+    allowed=set(MazeConfig.__dataclass_fields__)
+    cfg=MazeConfig(**{k:v for k,v in cfg_dict.items() if k in allowed})
     tokenizer,base=maybe_build_qwen(a.model_name,gradient_checkpointing=False)
     if tokenizer is None or base is None: raise RuntimeError('real language model required')
     adapter_dir=ckpt/'qwen_adapter'
@@ -79,10 +79,10 @@ def main():
         from peft import PeftModel
         qwen=PeftModel.from_pretrained(base,str(adapter_dir),is_trainable=False)
     else: raise FileNotFoundError(f'Missing trained LoRA under {adapter_dir}')
-    model=QwenConditionedMazeTRMCFCV5(qwen,cfg).to(device)
+    model=MazeSolver(qwen,cfg).to(device)
     load_complete_recurrent_weights(model,ckpt)
     model.eval()
-    ds=MazeJSONLDataset(a.eval_jsonl,split='eval',teacher_jsonl=None,train_aug=False,seed=0,open_path_prior=a.open_path_prior,canonical_relabel_answer=True,use_canonical_targets=True,canonical_order=a.canonical_order,verify_canonical_reference=False)
+    ds=MazeDataset(a.eval_jsonl,split='eval',teacher_jsonl=None,train_aug=False,seed=0,open_path_prior=a.open_path_prior,canonical_relabel_answer=True,use_canonical_targets=True,canonical_order=a.canonical_order,verify_canonical_reference=False)
     if a.max_eval_samples>0: ds.items=ds.items[:a.max_eval_samples]
     loader=DataLoader(ds,batch_size=a.batch_size,shuffle=False,collate_fn=MazeCollator(tokenizer,max_length=a.max_length))
     decode_args=SimpleNamespace(**vars(a)); decode_args.decode_mode=a.decoder

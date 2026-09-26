@@ -64,8 +64,8 @@ class ContractTests(unittest.TestCase):
                 self.assertTrue((BACKEND / 'src' / Path(*module.split('.'))).with_suffix('.py').is_file())
 
     def test_config_arguments_exist_in_trainers(self):
-        for task, module in [('sudoku', 'mvp33/train_qtrm_sudoku_full_cfc_v3.py'),
-                             ('maze', 'mvp36/train_qtrm_maze_full_cfc_v3.py')]:
+        for task, module in [('sudoku', 'sudoku/train.py'),
+                             ('maze', 'maze/train.py')]:
             tree = ast.parse((BACKEND / 'src' / module).read_text())
             flags = {arg.value[2:] for node in ast.walk(tree)
                      if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)

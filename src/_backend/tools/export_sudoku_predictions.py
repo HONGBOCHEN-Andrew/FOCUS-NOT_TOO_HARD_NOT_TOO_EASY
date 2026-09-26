@@ -27,8 +27,8 @@ def _bool(x):
 
 def load_model(args, device, dtype):
     from peft import PeftModel
-    from qtrm_backbone_compat import load_hidden_state_lm, load_tokenizer_compat
-    from mvp33.qtrm_model_exact_v7 import QTRMExactV7Config, QwenConditionedGridTRMExactV7
+    from backbone_compat import load_hidden_state_lm, load_tokenizer_compat
+    from sudoku.model import SudokuConfig, SudokuSolver
     tok_path = args.checkpoint_dir if os.path.isfile(os.path.join(args.checkpoint_dir, "tokenizer_config.json")) else args.model_name
     tokenizer = load_tokenizer_compat(tok_path, trust_remote_code=args.trust_remote_code)
     base = load_hidden_state_lm(args.model_name, torch_dtype=dtype, trust_remote_code=args.trust_remote_code, low_cpu_mem_usage=True)
@@ -47,11 +47,11 @@ def load_model(args, device, dtype):
         if os.path.isfile(candidate):
             adapter_path = candidate; break
     if not adapter_path:
-        raise FileNotFoundError(f"No QTRM adapter payload under {args.checkpoint_dir}")
+        raise FileNotFoundError(f"No Sudoku adapter payload under {args.checkpoint_dir}")
     payload = torch.load(adapter_path, map_location="cpu")
-    allowed = set(QTRMExactV7Config.__dataclass_fields__)
-    cfg = QTRMExactV7Config(**{k: v for k, v in dict(payload["config"]).items() if k in allowed})
-    model = QwenConditionedGridTRMExactV7(qwen, cfg)
+    allowed = set(SudokuConfig.__dataclass_fields__)
+    cfg = SudokuConfig(**{k: v for k, v in dict(payload["config"]).items() if k in allowed})
+    model = SudokuSolver(qwen, cfg)
     missing, unexpected = model.load_state_dict(payload["state_dict"], strict=False)
     if unexpected:
         raise RuntimeError(f"Unexpected adapter keys: {unexpected[:20]}")
@@ -76,17 +76,17 @@ def main():
     p.add_argument('--bf16', type=_bool, default=True)
     p.add_argument('--trust_remote_code', type=_bool, default=True)
     args=p.parse_args()
-    from mvp33.sudoku_data_v4 import QTRMSudokuCollatorV4, SudokuJsonlDatasetV4
-    from mvp33.sudoku_utils import count_conflicts
-    from mvp33.train_qtrm_sudoku_cfc_exact_v5 import move_batch
+    from sudoku.data import SudokuCollator, SudokuDataset
+    from sudoku.sudoku_utils import count_conflicts
+    from sudoku.training_utils import move_batch
     device=torch.device('cuda' if torch.cuda.is_available() else 'cpu')
     dtype=torch.bfloat16 if args.bf16 and device.type=='cuda' else torch.float32
     checkpoint_payload=checkpoint_fingerprint(Path(args.checkpoint_dir),'sudoku')
     eval_dataset=Path(args.eval_jsonl).expanduser().resolve()
     eval_dataset_sha256=file_sha256(eval_dataset)
     tokenizer, model, missing = load_model(args, device, dtype)
-    ds=SudokuJsonlDatasetV4(args.eval_jsonl,args.max_eval_samples,source_name='evaluation')
-    loader=DataLoader(ds,batch_size=args.batch_size,shuffle=False,collate_fn=QTRMSudokuCollatorV4(tokenizer,args.max_length,0.0,0,0.0,0.0))
+    ds=SudokuDataset(args.eval_jsonl,args.max_eval_samples,source_name='evaluation')
+    loader=DataLoader(ds,batch_size=args.batch_size,shuffle=False,collate_fn=SudokuCollator(tokenizer,args.max_length,0.0,0,0.0,0.0))
     amp_dtype=torch.bfloat16 if args.bf16 and device.type=='cuda' else None
     out_path=Path(args.output_jsonl); out_path.parent.mkdir(parents=True,exist_ok=True)
     n=correct=0; wrong_sum=conf_sum=cell_sum=ce_sum=entropy_sum=0.0

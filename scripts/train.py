@@ -8,7 +8,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from src.utils import load_config, training_arguments, cli_arguments, runtime_environment, baseline_command
+from src.utils import load_config, training_arguments, cli_arguments, runtime_environment, resolve_baseline_run
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -24,15 +24,18 @@ def main():
     config = load_config(args.config)
     assets = load_config(args.assets)
     if args.method in ('direct', 'one-step', 'recurrent'):
-        command = baseline_command(args.task, args.method, assets, args.output, config)
-        values = {'method': args.method, 'task': args.task, 'seed': config['seed'], 'command': command}
+        values = resolve_baseline_run(args.task, args.method, assets, args.output, config)
+        values['source_config'] = str(args.config.resolve())
+        values['source_assets'] = str(args.assets.resolve())
+        command = values['command']
     else:
         values = training_arguments(args.task, args.method, assets, args.output,
                                     config, load_config(args.ablation_config))
-        module = 'mvp33.train_qtrm_sudoku_full_cfc_v3' if args.task == 'sudoku' else 'mvp36.train_qtrm_maze_full_cfc_v3'
+        module = 'sudoku.train' if args.task == 'sudoku' else 'maze.train'
         command = [sys.executable, '-m', module, *cli_arguments(values)]
     if args.dry_run:
-        print(json.dumps({'command': command, 'arguments': values}, indent=2))
+        report = values if args.method in ('direct', 'one-step', 'recurrent') else {'command': command, 'arguments': values}
+        print(json.dumps(report, indent=2))
         return
     if args.output.exists() and any(args.output.iterdir()):
         raise ValueError('Output directory must be new or empty; refusing to overwrite a run')
