@@ -1,0 +1,39 @@
+{
+  "methods": {
+    "focus": {
+      "matched_variant": "cfc",
+      "focus_selector": "native",
+      "replay_memory_mode": "full"
+    },
+    "random": {
+      "matched_variant": "random",
+      "focus_selector": "native",
+      "replay_memory_mode": "full"
+    },
+    "energy-hard": {
+      "matched_variant": "energy_hard",
+      "focus_selector": "native",
+      "replay_memory_mode": "full"
+    },
+    "fixed-mix": {
+      "matched_variant": "fixed",
+      "focus_selector": "native",
+      "replay_memory_mode": "full"
+    },
+    "no-penalty": {
+      "matched_variant": "frontier_only",
+      "focus_selector": "native",
+      "replay_memory_mode": "full"
+    },
+    "random-penalty": {
+      "matched_variant": "cfc",
+      "focus_selector": "random",
+      "replay_memory_mode": "full"
+    },
+    "memory-reset": {
+      "matched_variant": "cfc",
+      "focus_selector": "native",
+      "replay_memory_mode": "reset_init"
+    }
+  }
+}

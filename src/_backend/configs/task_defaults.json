@@ -1,0 +1,36 @@
+{
+  "sudoku": {
+    "locked_k": 128,
+    "max_steps": 50000,
+    "batch_size": 2,
+    "eval_batch_size": 2,
+    "direct_eval_batch_size": 16,
+    "grad_accum": 8,
+    "max_length": 512,
+    "eval_steps": 500,
+    "save_steps": 1000,
+    "lr_schedule": "smooth",
+    "lr_knot_steps": "0,500,8000,16000,24000,36000,50000",
+    "adapter_lr_knots": "0,3e-4,2.2e-4,1e-4,4e-5,1.5e-5,1.5e-6",
+    "lora_lr_knots": "0,1e-5,7e-6,3e-6,1.5e-6,7e-7,1e-7",
+    "fixed_recipe": "REQUIRES_DEV_LOCK",
+    "formal_decoder": "raw_argmax",
+    "official_test_n": 1000,
+    "official_test_sha256": "cbee7f83625ab6425d6e662dcde3a9d3912b2166dd117e5c9900afdce59e59e6"
+  },
+  "maze": {
+    "locked_k": 16,
+    "max_steps": 16000,
+    "batch_size": 1,
+    "eval_batch_size": 2,
+    "direct_eval_batch_size": 4,
+    "grad_accum": 16,
+    "max_length": 4096,
+    "eval_steps": 500,
+    "save_steps": 500,
+    "fixed_recipe": "45/35/20",
+    "formal_decoder": "canonical_parent",
+    "official_test_n": 1000,
+    "official_test_sha256": "11bf049f84f15b721111df07b7c90993d9340a4fbc942673fc13dfc21a9d21d4"
+  }
+}

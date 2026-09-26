@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+.venv/
+.env
+.DS_Store
+._*
+runs/
+outputs/
+checkpoints/
+*.pt
+*.safetensors
+*.jsonl
+assets.local.json
+assets.*.local.json

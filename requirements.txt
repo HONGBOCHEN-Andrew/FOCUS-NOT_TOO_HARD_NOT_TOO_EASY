@@ -1,0 +1,9 @@
+torch>=2.2
+transformers>=4.50,<5
+peft>=0.14
+accelerate>=1.0
+numpy>=1.26
+scipy>=1.11
+safetensors>=0.4
+PyYAML>=6.0
+pydantic>=2,<3
